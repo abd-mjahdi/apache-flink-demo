@@ -1,0 +1,39 @@
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: wordcount
+      POSTGRES_USER: flink
+      POSTGRES_PASSWORD: flink
+    volumes:
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U flink -d wordcount"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+
+  jobmanager:
+    build: .
+    image: flink-wordcount
+    command: standalone-job --job-classname com.example.wordcount.WordCountJob
+    environment:
+      FLINK_PROPERTIES: |
+        jobmanager.rpc.address: jobmanager
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  taskmanager:
+    build: .
+    image: flink-wordcount
+    command: taskmanager
+    environment:
+      FLINK_PROPERTIES: |
+        jobmanager.rpc.address: jobmanager
+        taskmanager.numberOfTaskSlots: 2
+      POSTGRES_URL: jdbc:postgresql://postgres:5432/wordcount
+      POSTGRES_USER: flink
+      POSTGRES_PASSWORD: flink
+    depends_on:
+      - jobmanager
